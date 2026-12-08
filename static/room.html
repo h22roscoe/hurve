@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>hurve · room</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/room.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" />hurve</a>
+        <span id="roomTitle" class="room-title"></span>
+        <div class="spacer"></div>
+        <button id="leave" class="btn btn-quiet" hidden>Leave room</button>
+      </header>
+
+      <main>
+        <!-- Shown when you arrive by link and haven't joined yet. -->
+        <form id="joinForm" class="card stack join-card" hidden>
+          <h2 id="joinTitle">Join the room</h2>
+          <label class="field">Your name
+            <input id="joinName" class="input" maxlength="20" autocomplete="nickname" placeholder="Guest" />
+          </label>
+          <button class="btn btn-big" type="submit">Join</button>
+          <p id="joinError" class="muted" role="alert" hidden></p>
+        </form>
+
+        <div id="closed" class="card join-card" hidden>
+          <h2>This room has closed</h2>
+          <p class="muted">Rooms close once everyone has left, or when the server restarts.</p>
+          <a class="btn" href="/">Back to the rooms</a>
+        </div>
+
+        <div id="room" class="room" hidden>
+          <div>
+            <div id="board" class="board">
+              <canvas id="canvas"></canvas>
+              <div id="overlay" class="overlay" aria-live="polite"></div>
+            </div>
+            <p class="muted" style="margin: 0.6rem 0 0; font-size: 0.9rem">
+              <span class="keys-hint">Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.</span>
+              <span class="touch-hint">Hold the left or right half of the board to turn.</span>
+            </p>
+          </div>
+
+          <aside class="side">
+            <section class="card">
+              <div id="matchInfo" class="match-info"></div>
+              <ul id="players" class="players"></ul>
+              <button id="ready" class="btn btn-big" style="margin-top: 1rem" hidden>I'm ready</button>
+            </section>
+
+            <section class="card">
+              <h2>Invite friends</h2>
+              <div class="share">
+                <input id="shareUrl" class="input" readonly />
+                <button id="copy" class="btn btn-quiet" type="button">Copy</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <h2>How to play</h2>
+              <ul class="how">
+                <li>Steer clear of the walls and every trail, your own included.</li>
+                <li>Every so often your trail leaves a gap you can slip through.</li>
+                <li>Each crash scores a point for everyone still going.</li>
+                <li id="targetRule">First to the target, two points clear, wins.</li>
+              </ul>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

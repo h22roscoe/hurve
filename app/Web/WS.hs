@@ -22,9 +22,8 @@ roomWebSocket st rg pid name pending = do
     -- register client
     outQ <- newTBQueueIO 128
     aliveVar <- newTVarIO True
-    let client = Client pid name outQ aliveVar
-    atomically $ addClient st rg client
-    -- welcome
+    client <- atomically $ addClient st rg pid name outQ aliveVar
+    -- welcome, with the whole board
     w0 <- readTVarIO (rgWorld rg)
     WS.sendTextData conn (A.encode [A.String "welcome", A.toJSON (unPid pid), worldObj w0])
 
@@ -35,7 +34,7 @@ roomWebSocket st rg pid name pending = do
               case (arr V.!? 0, arr V.!? 1, arr V.!? 2, arr V.!? 3) of
                 (Just t, Just _seqV, Just _pidV, Just turnV) | t == A.String "input" ->
                   case AT.parseMaybe A.parseJSON turnV of
-                    Just trn -> atomically $ writeTChan (rgInputs rg) (pid, trn)
+                    Just trn -> atomically $ setTurn rg pid trn
                     _ -> pure ()
                 _ -> pure ()
             _ -> pure ()
@@ -44,4 +43,4 @@ roomWebSocket st rg pid name pending = do
           WS.sendTextData conn bs
     finally
       (race_ reader writer)
-      (atomically (removeClient st rg pid))
+      (atomically (removeClient st rg client))

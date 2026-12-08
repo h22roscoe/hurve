@@ -4,7 +4,6 @@
 
 module Game.Engine where
 
-import Data.List (foldl')
 import qualified Data.Map as M
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
@@ -59,13 +58,16 @@ startPositions w h =
   , (3 * w / 4, h / 2, pi)
   ]
 
--- Step the world by one tick. Returns (newWorld, deltaAdd, didReset, deltaRemove, survivors)
+{- | Step the world by one tick. Returns the new world, the trail cells
+painted this tick and the players still alive. The round is over once at
+most one is alive; the caller decides when to reset the board.
+-}
 stepWorld ::
   Int ->
   Int ->
   [(PlayerId, Turn)] ->
   World ->
-  (World, S.Set (Int, Int), Bool, S.Set (Int, Int), [PlayerId])
+  (World, Trail, [PlayerId])
 stepWorld now noCollideUntil inputs w0@World{..} =
   let turnOf pid' = fromMaybe Straight (lookup pid' inputs)
       dtheta = \case TurnLeft -> negate turnRate; TurnRight -> turnRate; Straight -> 0
@@ -136,35 +138,35 @@ stepWorld now noCollideUntil inputs w0@World{..} =
       players1 = reverse psRev
       trails1 = M.union trails newlyPaintedMap
 
-      w1Base = w0{tick = tick + 1, players = players1, trails = trails1}
+      w1 = w0{tick = tick + 1, players = players1, trails = trails1}
       aliveP = [pid p | p <- players1, alive p]
-      doReset = length aliveP <= 1
+   in (w1, newlyPaintedMap, aliveP)
 
-      (w1, deltaAdd, deltaRem) =
-        if doReset
-          then (resetWorld (map pid players1) w1Base, S.empty, S.fromList (M.keys trails1))
-          else (w1Base, S.fromList (M.keys newlyPaintedMap), S.empty)
-   in (w1, deltaAdd, doReset, deltaRem, aliveP)
+-- | Crash the given players, for example because they left mid-round.
+crashPlayers :: [PlayerId] -> World -> World
+crashPlayers gone w =
+  w{players = [if pid p `elem` gone then p{alive = False} else p | p <- players w]}
 
-resetWorld :: [PlayerId] -> World -> World
-resetWorld pids w@World{..} = do
-  let basePositions = startPositions width height
-  let shuffledPositions = shuffle' basePositions (length basePositions) (mkStdGen64 seed)
-  let chosen = take (length pids) shuffledPositions
-      ps = zipWith mkPlayer pids chosen
-  w
-    { tick = 0
-    , trails = M.empty
-    , players = ps
-    }
+alivePlayers :: World -> [PlayerId]
+alivePlayers w = [pid p | p <- players w, alive p]
+
+{- | Clear the board and place the players for a new round, which starts
+moving at tick @startAt@. Start positions and gaps vary from round to round.
+-}
+resetWorld :: Int -> Time -> [PlayerId] -> World -> World
+resetWorld roundNo startAt pids w@World{..} =
+  let gen = mkStdGen64 (seed + fromIntegral roundNo)
+      basePositions = startPositions width height
+      chosen = take (length pids) (shuffle' basePositions (length basePositions) gen)
+   in w{trails = M.empty, players = zipWith mkPlayer pids chosen}
  where
-  mkPlayer pid (x, y, theta) =
-    let (cool, rng') = uniformR (gapCoolMin, gapCoolMax) (mkStdGen (unPid pid))
+  mkPlayer p (x, y, theta) =
+    let (cool, rng') = uniformR (gapCoolMin, gapCoolMax) (mkStdGen (unPid p * 7919 + roundNo))
      in Player
-          { pid = pid
+          { pid = p
           , pos = Pos x y
           , dir = theta
-          , gap = Solid (tick + cool)
+          , gap = Solid (startAt + cool)
           , alive = True
           , rng = rng'
           }

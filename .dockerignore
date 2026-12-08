@@ -23,3 +23,11 @@
 **/.HTF
 **/.ghc.environment.*
 fly.toml
+
+# Not needed in the image
+.git
+.jj
+.github
+flake.nix
+flake.lock
+result
