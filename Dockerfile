@@ -28,14 +28,14 @@ COPY hurve.cabal cabal.project cabal.project.freeze ./
 RUN cabal v2-update
 
 # Pre-build deps (no sources yet -> maximizes cache)
-RUN cabal v2-build --only-dependencies
+RUN cabal v2-build --only-dependencies --disable-tests
 
 # Now add the actual sources (invalidates cache only when code changes)
 COPY . .
 
 # Build & "install" the executable into a clean path
 # (Using v2-install to get a single binary we can copy out)
-RUN cabal v2-install \
+RUN cabal v2-install --disable-tests \
         --installdir=/opt/bin \
         --install-method=copy \
         --overwrite-policy=always
