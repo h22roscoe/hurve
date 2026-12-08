@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  pull_request:
+  # Pushes to main run this through the Deploy workflow, which deploys only
+  # if it passes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: haskell-actions/run-fourmolu@1b9df64b784203126500372730b9725c97e4040b # v13
+        with:
+          version: "0.19.0.1"
+          pattern: app/**/*.hs
+      - id: setup
+        uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
+        with:
+          ghc-version: "9.14.2"
+          cabal-version: "3.16.1.0"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: cabal-${{ runner.os }}-ghc-9.14.2-${{ hashFiles('cabal.project.freeze') }}
+          restore-keys: cabal-${{ runner.os }}-ghc-9.14.2-
+      - run: cabal build --only-dependencies
+      - run: cabal build --ghc-options=-Werror
