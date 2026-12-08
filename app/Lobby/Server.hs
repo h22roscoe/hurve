@@ -30,7 +30,7 @@ staticSettings :: StaticSettings
 staticSettings =
   (defaultWebAppSettings "static")
     { ssIndices = [unsafeToPiece "index.html"]
-    , ssRedirectToIndex = True
+    , ssRedirectToIndex = False
     }
 
 server :: LobbyState -> Server LobbyAPI
