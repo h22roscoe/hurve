@@ -87,7 +87,7 @@
               h("div", { class: "card" }, [
                 h("div", { class: "meta" }, [
                   h("div", { class: "title" }, [
-                    "Room " + formatRoomId(room.roomId),
+                    room.name || "Room " + formatRoomId(room.roomId),
                   ]),
                   h("div", { class: "sub" }, [
                     h("span", { class: "badge" }, [
@@ -227,6 +227,7 @@
                 // normalize to your room shape; store playersCount from SSE
                 const normalized = arr.map((r) => ({
                   roomId: r.roomId,
+                  name: r.name,
                   phase: r.phase || "Waiting",
                   maxPlayers: r.maxPlayers ?? 8,
                   playersCount: r.players ?? 0,
@@ -244,6 +245,7 @@
                 if (ev.type === "upsert") {
                   const patch = {
                     roomId: ev.roomId,
+                    name: ev.name,
                     phase: ev.phase || "Waiting",
                     playersCount: Number.isInteger(ev.players)
                       ? ev.players

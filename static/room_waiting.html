@@ -50,6 +50,8 @@
         // ---------------------------
         // DOM elements
         // ---------------------------
+        // The game page takes over from the countdown until the match ends.
+        const IN_MATCH = ["Countdown", "Playing", "BetweenRounds", "Finished"];
         const playersUl = document.getElementById("players");
         const phaseEl = document.getElementById("phase");
         const readyBtn = document.getElementById("readyBtn");
@@ -191,7 +193,7 @@
                 phase: data.phase || "",
                 players,
               });
-              if (data.phase === "Playing") navigateToGame();
+              if (IN_MATCH.includes(data.phase)) navigateToGame();
             } catch {}
           });
 
@@ -221,7 +223,7 @@
               }
               case "phase_changed": {
                 setState({ phase: ev.phase || "" });
-                if (ev.phase === "Playing") navigateToGame();
+                if (IN_MATCH.includes(ev.phase)) navigateToGame();
                 break;
               }
               case "ready_changed": {

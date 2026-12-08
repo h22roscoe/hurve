@@ -70,18 +70,21 @@
         // -----------------------------
         // Functional helpers
         // -----------------------------
-        const colorFor = (pid) => {
-          const colors = [
-            "#22d3ee",
-            "#a78bfa",
-            "#34d399",
-            "#fbbf24",
-            "#f472b6",
-            "#60a5fa",
-            "#f87171",
-          ];
-          return colors[pid % colors.length];
-        };
+        // Each player in the room has a slot (0-7) that picks their colour.
+        const COLORS = [
+          "#22d3ee",
+          "#a78bfa",
+          "#34d399",
+          "#fbbf24",
+          "#f472b6",
+          "#60a5fa",
+          "#f87171",
+          "#e5e7eb",
+        ];
+        let slots = new Map(); // pid -> slot
+        let names = new Map(); // pid -> name
+        const colorFor = (pid) => COLORS[(slots.get(pid) ?? 0) % COLORS.length];
+        const nameFor = (pid) => names.get(pid) ?? "Someone";
 
         const byPid = (cells) =>
           cells.reduce((acc, c) => {
@@ -274,23 +277,48 @@
           }
         };
 
-        const updateScoreboard = (scoreList) => {
+        const updateScoreboard = (scoreList, target) => {
           const el = document.getElementById("scoreboard");
           el.innerHTML = "";
           if (!Array.isArray(scoreList)) return;
-          for (const [pid, pts] of scoreList) {
+          const sorted = [...scoreList].sort((a, b) => b[1] - a[1]);
+          for (const [pid, pts] of sorted) {
             const s = document.createElement("span");
             s.className = "score";
-            s.innerHTML = `<span class="dot" style="background:${colorFor(
-              pid
-            )}"></span>P${pid}: ${pts}`;
+            const dot = document.createElement("span");
+            dot.className = "dot";
+            dot.style.background = colorFor(pid);
+            s.append(dot, `${nameFor(pid)}: ${pts}`);
             el.appendChild(s);
+          }
+          if (target) {
+            const t = document.createElement("span");
+            t.className = "score";
+            t.textContent = `first to ${target}, two clear`;
+            el.appendChild(t);
           }
         };
 
-        const updateStatus = (phase, round) => {
-          if (phase != null) elPhase.textContent = phase;
-          if (round != null) elRound.textContent = round;
+        const statusText = (obj) => {
+          switch (obj.phase) {
+            case "Countdown":
+              return `Starting in ${obj.secondsLeft}`;
+            case "Playing":
+              return "Playing";
+            case "BetweenRounds":
+              return "Round over";
+            case "Finished":
+              return obj.winner == null
+                ? "Match over"
+                : `${nameFor(obj.winner)} wins the match!`;
+            default:
+              return obj.phase ?? "";
+          }
+        };
+
+        const updateStatus = (obj) => {
+          elPhase.textContent = statusText(obj);
+          if (obj.round != null) elRound.textContent = obj.round;
         };
 
         // -----------------------------
@@ -304,8 +332,6 @@
           lastSentTurn: "Straight",
           world: null,
           pathsByPid: new Map(),
-          lastPhase: null,
-          lastRound: null,
         });
 
         let state = initialState;
@@ -336,55 +362,32 @@
           // Full rebuild from world.trails (per-player colouring assumed)
           const paths = buildPathsFromTrails(w && w.trails);
           clearCanvasHard();
-          setState({ pathsByPid: paths, lastPhase: null, lastRound: null });
-          updateScoreboard([]);
-          updateStatus("", "");
+          setState({ pathsByPid: paths });
         };
 
         const handleState = (obj) => {
-          const phase = obj.phase;
-          const round = obj.round;
-
-          const phaseJustStartedPlaying =
-            phase === "Playing" && state.lastPhase !== "Playing";
-          const roundChanged =
-            typeof round === "number" && round !== state.lastRound;
-
-          // World updates may contain a fresh snapshot of trails or just deltas.
-          let worldNext = state.world;
-          if (obj.world) {
-            worldNext = obj.world;
-            applyWorldResize(worldNext);
+          // Back in the room once the match is over.
+          if (obj.phase === "Waiting") {
+            const p = new URLSearchParams({ roomId, token });
+            location.href = "room_waiting.html?" + p.toString();
+            return;
+          }
+          if (Array.isArray(obj.clients)) {
+            slots = new Map(obj.clients.map((c) => [c.pid, c.slot]));
+            names = new Map(obj.clients.map((c) => [c.pid, c.name]));
           }
 
-          let pathsNext = state.pathsByPid;
+          // The board arrives whole in the welcome; each state adds the cells
+          // painted since, or clears it for a new round.
+          let pathsNext = obj.clear ? new Map() : state.pathsByPid;
+          pathsNext = appendCellsToPaths(pathsNext, obj.trailsAdd);
+          const worldNext = state.world
+            ? { ...state.world, players: obj.players ?? state.world.players }
+            : state.world;
 
-          if (phaseJustStartedPlaying || roundChanged) {
-            // Reset visuals on round/phase start
-            clearCanvasHard();
-            pathsNext = new Map();
-          }
-
-          if (obj.world && Array.isArray(obj.world.trails)) {
-            // Fresh full snapshot provided: rebuild
-            pathsNext = buildPathsFromTrails(obj.world.trails);
-          } else if (Array.isArray(obj.deltaTrails) && obj.deltaTrails.length) {
-            // Optional incremental form if your server sends it
-            pathsNext = appendCellsToPaths(pathsNext, obj.deltaTrails);
-          }
-
-          if (obj.score) updateScoreboard(obj.score);
-          updateStatus(phase, round);
-
-          setState({
-            world: worldNext,
-            pathsByPid: pathsNext,
-            lastPhase: phase,
-            lastRound: round,
-          });
-
-          // Send current turn for next tick
-          sendInput(state.currentTurn);
+          updateScoreboard(obj.score, obj.target);
+          updateStatus(obj);
+          setState({ world: worldNext, pathsByPid: pathsNext });
         };
 
         const connect = () => {
@@ -399,8 +402,8 @@
 
           socket.onopen = () => {
             // Kick off with a straight input to get welcome/ack
-            sendInput("Straight");
-            setState({ lastSentTurn: "Straight" });
+            sendInput(state.currentTurn);
+            setState({ lastSentTurn: state.currentTurn });
           };
 
           socket.onmessage = (ev) => {
@@ -441,6 +444,7 @@
             : "Straight";
         };
 
+        // Turns hold until the next input, so only changes need sending.
         const maybeSendTurn = () => {
           const { currentTurn, lastSentTurn } = state;
           if (currentTurn !== lastSentTurn) {
@@ -484,9 +488,18 @@
         // -----------------------------
         // Heartbeat & boot
         // -----------------------------
+        // Resend the current turn now and then, in case one went missing.
         setInterval(() => {
-          sendInput("Straight");
+          sendInput(state.currentTurn);
         }, HEARTBEAT_MS);
+
+        // Releasing keys while the window is in the background would never
+        // reach us; go straight instead of turning forever.
+        addEventListener("blur", () => {
+          keys.clear();
+          setState({ currentTurn: "Straight" });
+          maybeSendTurn();
+        });
 
         connect();
         requestAnimationFrame(frame);

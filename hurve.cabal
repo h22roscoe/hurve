@@ -46,9 +46,20 @@ executable hurve
     other-modules:
         Game.Types
         Game.Engine
+        Game.Match
         Room.Runtime
         Lobby.API
         Lobby.Server
         Web.WS
         Web.SSE
 
+test-suite hurve-test
+    import:           common-settings
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test, app
+    main-is:          Spec.hs
+    other-modules:
+        Game.Types
+        Game.Engine
+        Game.Match
+    build-depends:    hspec ^>=2.11

@@ -40,14 +40,23 @@ mkApp :: LobbyState -> Application
 mkApp st = simpleCors $ serve lobbyApi (server st)
 
 createRoomH :: LobbyState -> CreateRoomReq -> Handler CreateRoomRes
-createRoomH LobbyState{..} CreateRoomReq{} = do
+createRoomH st@LobbyState{..} CreateRoomReq{name = requested} = do
   rid <- RoomId <$> liftIO nextRandom
-  rg <- liftIO (startRoomGame rid >>= flip launchTick 60)
+  let trimmed = T.take 40 (T.strip requested)
+      roomName = if T.null trimmed then "Room" else trimmed
+  rg0 <- liftIO (startRoomGame rid roomName)
+  rg <- liftIO (launchTick st rg0 60 (closeRoom st rid))
   liftIO . atomically $ do
     modifyTVar' lsRooms (M.insert rid rg)
-    writeTChan lsLobbyEvents (LobbyRoomUpsert rid 0 Waiting)
-  let ws = T.pack ("ws://localhost:9160/ws/" <> show rid)
-  pure CreateRoomRes{roomId = rid, wsUrl = ws}
+    writeTChan lsLobbyEvents (LobbyRoomUpsert rid roomName 0 Waiting)
+  pure CreateRoomRes{roomId = rid, wsUrl = "/ws/" <> toUrlPiece rid}
+
+-- | Forget a room and its join tokens. Its clock has already stopped.
+closeRoom :: LobbyState -> RoomId -> IO ()
+closeRoom LobbyState{..} rid = atomically $ do
+  modifyTVar' lsRooms (M.delete rid)
+  modifyTVar' lsTokens (M.filter (\(r, _, _) -> r /= rid))
+  writeTChan lsLobbyEvents (LobbyRoomRemoved rid)
 
 listRoomsH :: LobbyState -> Handler [RoomMeta]
 listRoomsH LobbyState{..} = do
@@ -55,14 +64,14 @@ listRoomsH LobbyState{..} = do
   liftIO $ forM (M.toList rms) $ \(rid, rg) -> atomically $ do
     clients <- readTVar (rgClients rg)
     ph <- readTVar (rgPhase rg)
-    let names = map (cName . snd) (M.toList clients)
+    let names = map cName (M.elems clients)
     pure
       RoomMeta
         { roomId = rid
-        , name = "Room"
-        , maxPlayers = 8
+        , name = rgName rg
+        , maxPlayers = maxPlayersPerRoom
         , isPrivate = False
-        , status = T.pack (show ph)
+        , status = phaseName ph
         , players = names
         }
 
@@ -71,15 +80,18 @@ joinRoomH LobbyState{..} rid JoinReq{..} = do
   rms <- liftIO $ readTVarIO lsRooms
   case M.lookup rid rms of
     Nothing -> throwError err404
-    Just _ -> do
+    Just rg -> do
+      n <- liftIO $ M.size <$> readTVarIO (rgClients rg)
+      when (n >= maxPlayersPerRoom) $ throwError err409{errBody = "room is full"}
       tok <- JoinToken <$> liftIO nextRandom
       pid <- hashUnique <$> liftIO newUnique
-      liftIO . atomically $ modifyTVar' lsTokens (M.insert tok (rid, PlayerId pid, displayName))
-      let ws = T.pack ("ws://localhost:9160/ws/" <> show rid <> "/" <> show tok)
-      pure JoinRes{token = tok, pid = pid, wsUrl = ws}
+      let trimmed = T.take 20 (T.strip displayName)
+          nm = if T.null trimmed then "Guest" else trimmed
+      liftIO . atomically $ modifyTVar' lsTokens (M.insert tok (rid, PlayerId pid, nm))
+      pure JoinRes{token = tok, pid = pid, wsUrl = "/ws/" <> toUrlPiece rid <> "/" <> toUrlPiece tok}
 
 readyH :: LobbyState -> RoomId -> ReadyReq -> Handler NoContent
-readyH LobbyState{..} rid ReadyReq{..} = do
+readyH st@LobbyState{..} rid ReadyReq{..} = do
   rms <- liftIO $ readTVarIO lsRooms
   case M.lookup rid rms of
     Nothing -> throwError err404
@@ -94,23 +106,15 @@ readyH LobbyState{..} rid ReadyReq{..} = do
             when (M.member pid cs) $ do
               modifyTVar' (rgReady rg) (M.insert pid ready)
               writeTChan (rgEvents rg) (ReadyChanged pid ready)
-              q <- hasQuorum rg
+              go <- canStart rg
               ph <- readTVar (rgPhase rg)
-              when (q && ph == Waiting) $ do
-                w <- readTVar (rgWorld rg)
-                let deadline = tick w + 180
-                writeTVar (rgPhase rg) (Countdown deadline)
-                writeTChan (rgEvents rg) (PhaseChanged (Countdown deadline))
+              when (go && ph == Waiting) $ startMatch st rg
           pure NoContent
         _ -> throwError err403
 
 deleteH :: LobbyState -> RoomId -> Handler NoContent
-deleteH LobbyState{..} rid = do
-  mrt <- liftIO . atomically $ do
-    rms <- readTVar lsRooms
-    writeTVar lsRooms (M.delete rid rms)
-    writeTChan lsLobbyEvents (LobbyRoomRemoved rid)
-    pure (M.lookup rid rms)
+deleteH st@LobbyState{..} rid = do
+  mrt <- liftIO $ M.lookup rid <$> readTVarIO lsRooms
   case mrt of
     Nothing -> pure NoContent
-    Just rg -> liftIO (stopRoom rg) >> pure NoContent
+    Just rg -> liftIO (stopRoom rg >> closeRoom st rid) >> pure NoContent

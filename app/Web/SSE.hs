@@ -21,13 +21,14 @@ import Room.Runtime
 -- Helper: JSON encode an event
 encodeEvent :: RoomEvent -> A.Value
 encodeEvent ev = case ev of
-  PlayerJoined pid nm -> A.object ["type" .= ("player_joined" :: T.Text), "pid" .= unPid pid, "name" .= nm]
+  PlayerJoined pid nm slot -> A.object ["type" .= ("player_joined" :: T.Text), "pid" .= unPid pid, "name" .= nm, "slot" .= slot]
   PlayerLeft pid -> A.object ["type" .= ("player_left" :: T.Text), "pid" .= unPid pid]
   ReadyChanged pid r -> A.object ["type" .= ("ready_changed" :: T.Text), "pid" .= unPid pid, "ready" .= r]
-  PhaseChanged ph -> A.object ["type" .= ("phase_changed" :: T.Text), "phase" .= show ph]
+  PhaseChanged ph -> A.object ["type" .= ("phase_changed" :: T.Text), "phase" .= phaseName ph]
   RoundStart n -> A.object ["type" .= ("round_start" :: T.Text), "round" .= n]
   RoundOver n ps -> A.object ["type" .= ("round_over" :: T.Text), "round" .= n, "survivors" .= map unPid ps]
   ScoreUpdate xs -> A.object ["type" .= ("score_update" :: T.Text), "score" .= [[unPid p, s] | (p, s) <- xs]]
+  MatchOver pid -> A.object ["type" .= ("match_over" :: T.Text), "winner" .= unPid pid]
 
 roomSSEApp :: LobbyState -> Application
 roomSSEApp LobbyState{..} req send = do
@@ -50,13 +51,16 @@ roomSSEApp LobbyState{..} req send = do
                 ph <- readTVar (rgPhase rg)
                 rn <- readTVar (rgRound rg)
                 rmap <- readTVar (rgReady rg)
+                sc <- readTVar (rgScore rg)
                 pure $
                   A.encode $
                     A.object
                       [ "type" .= ("snapshot" :: T.Text)
-                      , "phase" .= show ph
+                      , "name" .= rgName rg
+                      , "phase" .= phaseName ph
                       , "round" .= rn
-                      , "clients" .= [A.object ["pid" .= unPid p, "name" .= nm, "ready" .= M.findWithDefault False p rmap] | (p, nm) <- cls]
+                      , "score" .= [[unPid p, s] | (p, s) <- M.toList sc]
+                      , "clients" .= map (clientObj rmap) cls
                       ]
               let firstEvent = ServerEvent{eventName = Just "snapshot", eventId = Nothing, eventData = [lazyByteString snapshot]}
               -- Bridge TChan RoomEvent -> SSE stream
@@ -83,8 +87,9 @@ lobbySSEApp st req send = do
           pure $
             A.object
               [ "roomId" .= rid
+              , "name" .= rgName rg
               , "players" .= M.size cs
-              , "phase" .= show ph
+              , "phase" .= phaseName ph
               ]
       let firstEvent = ServerEvent (Just "snapshot") Nothing [lazyByteString $ A.encode snapshot]
       -- event pump
@@ -92,12 +97,13 @@ lobbySSEApp st req send = do
       let pump = do
             ev <- atomically $ readTChan ch
             let v = case ev of
-                  LobbyRoomUpsert r n ph ->
+                  LobbyRoomUpsert r nm n ph ->
                     A.object
                       [ "type" .= ("upsert" :: T.Text)
                       , "roomId" .= r
+                      , "name" .= nm
                       , "players" .= n
-                      , "phase" .= show ph
+                      , "phase" .= phaseName ph
                       ]
                   LobbyRoomRemoved r ->
                     A.object
