@@ -1,5 +1,9 @@
 # Revision history for hurve
 
-## 0.1.0.0 -- YYYY-mm-dd
+## Unreleased
 
-* First version. Released on an unsuspecting world.
+- Matches with scores and a winner, a redesign, GHC 9.14.2 and guarded deploys.
+
+## 0.1.0.0 -- 2025-08-27
+
+- First version.
