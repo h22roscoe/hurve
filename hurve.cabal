@@ -14,30 +14,30 @@ extra-source-files: static/index.html, static/room_game.html, static/room_waitin
 common common-settings
     ghc-options:      -O2 -Wall -threaded -rtsopts -with-rtsopts=-N
     default-language: Haskell2010
-    build-depends:    base ==4.19.2.0
-                    , aeson ==2.2.2.0
-                    , async ==2.2.5
-                    , bytestring ==0.12.1.0
-                    , containers ==0.6.8
-                    , http-types ==0.12.4
-                    , random ==1.3.1
-                    , random-shuffle ==0.0.4
-                    , servant ==0.20.3.0
-                    , servant-server ==0.20.3.0
-                    , stm ==2.5.3.1
-                    , text ==2.1.1
-                    , time ==1.12.2
-                    , uuid ==1.3.16
-                    , uuid-types ==1.0.6
-                    , vector ==0.13.2.0
-                    , wai ==3.2.4
-                    , wai-app-static ==3.1.9
-                    , wai-cors ==0.2.7
-                    , wai-extra ==3.1.17
-                    , wai-middleware-static ==0.9.3
-                    , wai-websockets ==3.0.1.2
-                    , warp ==3.4.8
-                    , websockets ==0.13.0.0
+    build-depends:    base ^>=4.22.1
+                    , aeson ^>=2.3.3
+                    , async ^>=2.2.6
+                    , bytestring ^>=0.12.2
+                    , containers ^>=0.8.1
+                    , http-types ^>=0.12.6
+                    , random ^>=1.3.1
+                    , random-shuffle ^>=0.0.4
+                    , servant ^>=0.20.3
+                    , servant-server ^>=0.20.3
+                    , stm ^>=2.5.3
+                    , text ^>=2.1.4
+                    , time ^>=1.15
+                    , uuid ^>=1.3.16
+                    , uuid-types ^>=1.0.6
+                    , vector ^>=0.13.2
+                    , wai ^>=3.2.5
+                    , wai-app-static ^>=3.2.1
+                    , wai-cors ^>=0.2.7
+                    , wai-extra ^>=3.1.18
+                    , wai-middleware-static ^>=0.9.4
+                    , wai-websockets ^>=3.0.1
+                    , warp ^>=3.4.22
+                    , websockets ^>=0.13.0
 
 executable hurve
     import:           common-settings

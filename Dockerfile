@@ -3,15 +3,26 @@
 # =========================
 
 # ---- Builder ----
-FROM haskell:9.8-bullseye AS build
+# The official haskell image stops at 9.14.1, so install GHC with ghcup on
+# the same Debian release as the runtime image.
+FROM debian:bookworm-slim AS build
 
-# Avoid interactive tzdata etc.
 ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl git libffi-dev libgmp-dev \
+        libncurses-dev pkg-config zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV GHCUP_INSTALL_BASE_PREFIX=/opt \
+    PATH=/opt/.ghcup/bin:/root/.cabal/bin:$PATH
+RUN curl -sSfL https://downloads.haskell.org/ghcup/x86_64-linux-ghcup -o /usr/local/bin/ghcup \
+    && chmod +x /usr/local/bin/ghcup \
+    && ghcup install ghc 9.14.2 --set \
+    && ghcup install cabal 3.16.1.0 --set
 
 # Cabal cache priming: copy only files that affect dependency planning
 WORKDIR /src
-COPY hurve.cabal ./
-COPY cabal.project ./
+COPY hurve.cabal cabal.project cabal.project.freeze ./
 
 # Update package index & plan deps early for better caching
 RUN cabal v2-update
