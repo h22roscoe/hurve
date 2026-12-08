@@ -48,17 +48,13 @@ RUN useradd -m -U -s /usr/sbin/nologin appuser
 
 # Minimal run deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates \
+        ca-certificates libffi8 libgmp10 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 # App directory layout
 WORKDIR /app
 COPY --from=build /opt/bin/hurve /usr/local/bin/hurve
 COPY --from=build /src/static ./static
-
-# (Optional) Healthcheck – simple TCP dial
-HEALTHCHECK --interval=30s --timeout=3s --start-period=15s \
-    CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/${PORT:-9160} && exit 0 || exit 1'
 
 # Environment & ports
 ENV PORT=9160
